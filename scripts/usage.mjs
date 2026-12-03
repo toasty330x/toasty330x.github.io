@@ -1,7 +1,3 @@
-// Usage: npm run usage
-// Totals token usage from the local Claude Code and OpenCode logs into
-// src/data/ai-usage.json, which the homepage card renders at build time.
-// Commit that file to publish new numbers.
 import { readFileSync, readdirSync, writeFileSync } from "node:fs"
 import { homedir } from "node:os"
 import { join } from "node:path"
@@ -28,13 +24,10 @@ function claudeCode() {
       try {
         row = JSON.parse(line)
       } catch {
-        // Blank lines, and the half-written last line of a live session.
         continue
       }
       if (row.type !== "assistant" || !row.message?.usage) continue
 
-      // Claude Code writes one line per content block, each repeating the
-      // message's id and usage, and resumed sessions copy earlier messages.
       const { id, model, usage } = row.message
       if (seen.has(id) || model === "<synthetic>") continue
       seen.add(id)
@@ -105,7 +98,6 @@ const usage = {
   models: count(rows, "model"),
   first: activeDays[0],
   last: activeDays.at(-1),
-  // The chart's dates; each tool's `daily` lines up with them.
   days,
   tools: tools
     .map(({ id, label, rows }) => ({

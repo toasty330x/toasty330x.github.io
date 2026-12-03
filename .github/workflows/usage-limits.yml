@@ -2,10 +2,7 @@ name: Update usage limits
 
 on:
   schedule:
-    # Every 15 minutes, off the hour marks where GitHub drops the most runs.
     - cron: "7,22,37,52 * * * *"
-  # Also run when the script or this file changes, so a change shows up
-  # without waiting on the schedule.
   push:
     branches: [main]
     paths:
@@ -33,8 +30,6 @@ jobs:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
         run: node scripts/limits.mjs > "$RUNNER_TEMP/limits.json"
 
-      # A data-only branch keeps these updates out of main, so Pages doesn't
-      # rebuild and redeploy the whole site every time.
       - name: Publish to the usage-data branch
         run: |
           git config user.name "github-actions[bot]"

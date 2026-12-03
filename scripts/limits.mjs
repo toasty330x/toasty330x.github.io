@@ -1,12 +1,5 @@
-// Usage: CLAUDE_OAUTH_TOKEN=... OPENCODE_API_KEY=... node scripts/limits.mjs > limits.json
-// Prints how much of each coding plan's rate limits is used, for the homepage
-// card. A plan whose key isn't set is left out.
 const { CLAUDE_OAUTH_TOKEN, OPENCODE_API_KEY } = process.env
 
-// A `claude setup-token` credential can't read Claude's usage endpoint (it
-// lacks the user:profile scope), but every inference response reports the same
-// numbers in its rate-limit headers, a 429 included. So this sends a one-token
-// request and reads those.
 async function claude() {
   const response = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
@@ -45,7 +38,6 @@ async function claude() {
   return limits
 }
 
-// See the Usage section of https://opencode.ai/docs/go
 async function openCodeGo() {
   const response = await fetch("https://opencode.ai/inference/go/v1/usage", {
     headers: { authorization: `Bearer ${OPENCODE_API_KEY}` },

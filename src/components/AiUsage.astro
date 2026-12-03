@@ -1,7 +1,6 @@
 ---
 import usage from "@/data/ai-usage.json"
 
-// The limits published by .github/workflows/usage-limits.yml, per provider.
 const PLANS = [
   { id: "claude", name: "Claude", windows: ["5h", "weekly"] },
   { id: "opencode", name: "OpenCode Go", windows: ["5h", "weekly", "monthly"] },
@@ -107,10 +106,6 @@ function dayTotal(i: number) {
         </usage-plan>
       ))}
   </usage-limits>
-
-  <small>
-    From local session logs · updated {formatDay(usage.generatedAt)}
-  </small>
 </section>
 
 <script>
@@ -125,7 +120,6 @@ function dayTotal(i: number) {
     plans: Record<string, Record<string, Limit | null>>
   }
 
-  // ephemeral.ts keeps every time[data-ago] current from here on.
   function setTime(time: HTMLTimeElement, iso: string) {
     time.dateTime = iso
     time.textContent = timeAgo(new Date(iso))
@@ -134,11 +128,6 @@ function dayTotal(i: number) {
   async function loadLimits(): Promise<Limits> {
     const response = await fetch(LIMITS_URL)
     if (response.ok) return response.json()
-    // Local preview fallback while usage-data/limits.json hasn't been pushed yet.
-    if (import.meta.env.DEV) {
-      const local = await fetch("/.astro/limits.json")
-      if (local.ok) return local.json()
-    }
     throw new Error(`HTTP ${response.status}`)
   }
 
@@ -154,7 +143,6 @@ function dayTotal(i: number) {
         row.hidden = !limit
         if (!limit) continue
 
-        // A window that has ended since the snapshot started again from zero.
         const ended = Date.parse(limit.resetsAt) < Date.now()
         const percent = ended ? 0 : limit.percent
         row.style.setProperty("--used", String(percent))
@@ -172,7 +160,6 @@ function dayTotal(i: number) {
   }
 
   const limits = document.querySelector<HTMLElement>("usage-limits")
-  // The limits are an extra: without a snapshot the section just stays hidden.
   if (limits) showLimits(limits).catch(() => {})
 </script>
 
@@ -229,8 +216,6 @@ function dayTotal(i: number) {
     margin-block: var(--space-xs);
   }
 
-  /* Each day is a full-height column, so a short bar is still easy to hover.
-     Its providers stack upward from a baseline. */
   usage-day {
     --baseline: 2px;
 
@@ -265,7 +250,6 @@ function dayTotal(i: number) {
       filter: brightness(1.2);
     }
 
-    /* Keep the tooltip inside the card at either end. */
     &:nth-child(-n + 6):is(:hover, :focus-visible)::after {
       inset-inline-start: 0;
       translate: none;
@@ -394,7 +378,6 @@ function dayTotal(i: number) {
     }
   }
 
-  /* One provider's limits, side by side. */
   usage-plan {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
@@ -419,7 +402,6 @@ function dayTotal(i: number) {
       }
     }
 
-    /* Shades from the provider's color to red over the last 20% of a limit. */
     usage-bar {
       --fill: color-mix(
         in oklab,
