@@ -33,16 +33,3 @@ export const EXPIRY = {
   status: 24 * HOUR,
   highlights: 30 * 24 * HOUR,
 } as const;
-
-export const GISCUS = {
-  repo: "toasty3302/toasty3302.github.io",
-  repoId: "R_kgDOS36gMg",
-  category: "Announcements",
-  categoryId: "DIC_kwDOS36gMs4DIc2-",
-  mapping: "pathname",
-  strict: "0",
-  reactionsEnabled: "1",
-  emitMetadata: "0",
-  inputPosition: "bottom",
-  lang: "en",
-} as const;

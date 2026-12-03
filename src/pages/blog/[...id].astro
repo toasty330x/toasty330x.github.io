@@ -3,7 +3,6 @@ import MetaPost from "@/components/MetaPost.astro"
 import PostActions from "@/components/PostActions.astro"
 import ScrollToTop from "@/components/ScrollToTop.astro"
 import SeriesReader from "@/components/SeriesReader.astro"
-import Giscus from "@/components/Giscus.astro"
 import TableOfContents from "@/components/TableOfContents.astro"
 import Layout from "@/layouts/Layout.astro"
 import { getPosts, getSubposts, pageTitle } from "@/lib/content"
@@ -130,7 +129,6 @@ if (isSubpost(post.id)) {
         </prose-content>
       </article>
     ))}
-  <Giscus />
   {chain.length > 1 && <SeriesReader />}
 </Layout>
 

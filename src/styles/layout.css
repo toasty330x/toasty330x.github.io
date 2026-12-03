@@ -63,3 +63,10 @@ html {
     }
   }
 }
+
+/* Cross-fade between pages on same-site navigation (browsers without support ignore this) */
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    navigation: auto;
+  }
+}
