@@ -10,7 +10,7 @@ authors:
 tags:
   - defcon!
 image: ./assets/banner.jpg                    
-draft: false                                                              
+draft: true                                                              
 ---
 
 This summer, I had the pleasure to play the Distinguished Enthusiasts' Flocking Convention for Ornithology and Naturalism Championship of Top Finders Finals (DEFCON CTF Finals) held by the Benevolent Bureau of Birds (BBB) with SuperDiceCodeLovers (SDCL).
