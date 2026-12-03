@@ -1,18 +1,12 @@
 {
-  "generatedAt": "2026-12-03T02:17:56.057Z",
+  "generatedAt": "2026-12-03T02:30:58.717Z",
   "session": {
-    "percent": 100,
-    "resetsAt": "2026-12-03T02:39:59.825932+00:00"
+    "percent": 101,
+    "resetsAt": "2026-12-03T02:40:00.000Z"
   },
   "weekly": {
-    "percent": 39.2,
-    "resetsAt": "2026-12-04T10:59:59.825961+00:00"
+    "percent": 39,
+    "resetsAt": "2026-12-04T11:00:00.000Z"
   },
-  "scoped": [
-    {
-      "name": "Fable",
-      "percent": 44.8,
-      "resetsAt": "2026-12-04T10:59:59.826145+00:00"
-    }
-  ]
+  "scoped": []
 }
