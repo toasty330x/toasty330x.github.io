@@ -1,12 +1,12 @@
 {
-  "generatedAt": "2026-12-03T02:05:54.345Z",
-  "totalTokens": 743452722,
+  "generatedAt": "2026-12-03T02:07:51.712Z",
+  "totalTokens": 744451647,
   "first": "2026-11-12",
   "last": "2026-12-03",
   "totals": {
     "sessions": 26,
     "activeDays": 17,
-    "messages": 4009,
+    "messages": 4018,
     "models": 11
   },
   "tools": [
@@ -172,26 +172,26 @@
       "label": "OpenCode",
       "sessions": 8,
       "activeDays": 4,
-      "messages": 737,
+      "messages": 746,
       "first": "2026-11-12",
       "last": "2026-12-03",
       "tokens": {
-        "input": 1711255,
-        "output": 304372,
-        "cacheRead": 99581376,
+        "input": 1715911,
+        "output": 307665,
+        "cacheRead": 100572352,
         "cacheWrite": 0,
-        "total": 101597003
+        "total": 102595928
       },
       "models": [
         {
           "name": "hinoki-offensive",
-          "messages": 594,
+          "messages": 603,
           "tokens": {
-            "input": 991277,
-            "output": 286143,
-            "cacheRead": 72748608,
+            "input": 995933,
+            "output": 289436,
+            "cacheRead": 73739584,
             "cacheWrite": 0,
-            "total": 74026028
+            "total": 75024953
           }
         },
         {
@@ -243,7 +243,7 @@
         },
         {
           "date": "2026-12-03",
-          "tokens": 6584253
+          "tokens": 7583178
         }
       ]
     }
