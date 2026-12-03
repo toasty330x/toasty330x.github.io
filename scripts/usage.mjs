@@ -83,7 +83,6 @@ const tools = [
   { id: "opencode", label: "OpenCode", rows: openCode() },
 ].map((tool) => ({ ...tool, rows: tool.rows.filter((row) => row.tokens > 0) }))
 const rows = tools.flatMap((tool) => tool.rows)
-const activeDays = rows.map((row) => row.day).sort()
 
 const today = Date.parse(day(Date.now()))
 const days = Array.from({ length: SPARK_DAYS }, (_, i) =>
@@ -96,8 +95,6 @@ const usage = {
   generatedAt: new Date().toISOString(),
   ...summarize(rows),
   models: count(rows, "model"),
-  first: activeDays[0],
-  last: activeDays.at(-1),
   days,
   tools: tools
     .map(({ id, label, rows }) => ({

@@ -50,8 +50,8 @@ function dayTotal(i: number) {
     <small>
       {number.format(usage.sessions)}
       sessions · {usage.activeDays} active days · {usage.models} models ·
-      {formatDay(usage.first)}
-      – {formatDay(usage.last)}
+      {formatDay(usage.days[0])}
+      – {formatDay(usage.days[usage.days.length - 1])}
     </small>
   </usage-total>
 
