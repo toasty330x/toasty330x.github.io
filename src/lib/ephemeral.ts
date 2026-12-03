@@ -13,7 +13,7 @@ const UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
   ["minute", 60 * 1000],
 ]
 
-function timeAgo(date: Date) {
+export function timeAgo(date: Date) {
   const diff = date.getTime() - Date.now()
   for (const [unit, ms] of UNITS) {
     if (Math.abs(diff) >= ms) return rtf.format(Math.round(diff / ms), unit)

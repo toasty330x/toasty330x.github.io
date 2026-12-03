@@ -1,0 +1,45 @@
+name: Update usage limits
+
+on:
+  schedule:
+    # Every 15 minutes, off the hour marks where GitHub drops the most runs.
+    - cron: "7,22,37,52 * * * *"
+  # Also run when the script or this file changes, so a change shows up
+  # without waiting on the schedule.
+  push:
+    branches: [main]
+    paths:
+      - scripts/limits.mjs
+      - .github/workflows/usage-limits.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: usage-limits
+  cancel-in-progress: true
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Fetch plan limits
+        env:
+          CLAUDE_OAUTH_TOKEN: ${{ secrets.CLAUDE_OAUTH_TOKEN }}
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+        run: node scripts/limits.mjs > "$RUNNER_TEMP/limits.json"
+
+      # A data-only branch keeps these updates out of main, so Pages doesn't
+      # rebuild and redeploy the whole site every time.
+      - name: Publish to the usage-data branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          blob=$(git hash-object -w "$RUNNER_TEMP/limits.json")
+          tree=$(printf '100644 blob %s\tlimits.json\n' "$blob" | git mktree)
+          commit=$(git commit-tree "$tree" -m "chore: publish usage limits")
+          git push --force origin "$commit:refs/heads/usage-data"

@@ -1,544 +1,436 @@
 ---
 import usage from "@/data/ai-usage.json"
 
+// The limits published by .github/workflows/usage-limits.yml, per provider.
+const PLANS = [
+  { id: "claude", name: "Claude", windows: ["5h", "weekly"] },
+  { id: "opencode", name: "OpenCode Go", windows: ["5h", "weekly", "monthly"] },
+]
+const WINDOWS: Record<string, string> = {
+  "5h": "5-hour",
+  weekly: "Weekly",
+  monthly: "Monthly",
+}
+
 const compact = new Intl.NumberFormat("en-US", {
   notation: "compact",
   maximumFractionDigits: 1,
 })
-const integer = new Intl.NumberFormat("en-US")
-const shortDate = new Intl.DateTimeFormat("en-US", {
+const number = new Intl.NumberFormat("en-US")
+const date = new Intl.DateTimeFormat("en-US", {
   month: "short",
   day: "numeric",
   timeZone: "UTC",
 })
-const formatDay = (date: string) =>
-  shortDate.format(new Date(`${date}T00:00:00Z`))
+const formatDay = (day: string) => date.format(new Date(day))
 
-const tools = usage.tools.filter((tool) => tool.tokens.total > 0)
-const total = usage.totalTokens
-
-const daily = new Map<string, number>()
-for (const tool of tools) {
-  for (const day of tool.daily) {
-    daily.set(day.date, (daily.get(day.date) ?? 0) + day.tokens)
+const days = usage.days.map((day, i) => {
+  const parts = usage.tools
+    .map((tool) => ({ ...tool, tokens: tool.daily[i] }))
+    .filter((part) => part.tokens > 0)
+  const total = parts.reduce((sum, part) => sum + part.tokens, 0)
+  const lines = [`${formatDay(day)} · ${compact.format(total)} tokens`]
+  for (const part of parts) {
+    lines.push(`${part.label} ${compact.format(part.tokens)}`)
   }
-}
-
-const generated = new Date(usage.generatedAt)
-const end = Date.UTC(
-  generated.getUTCFullYear(),
-  generated.getUTCMonth(),
-  generated.getUTCDate(),
-)
-const days = Array.from({ length: 28 }, (_, i) => {
-  const date = new Date(end - (27 - i) * 86_400_000).toISOString().slice(0, 10)
-  return { date, tokens: daily.get(date) ?? 0 }
+  return { parts, tip: lines.join("\n") }
 })
-const peak = Math.max(...days.map((day) => day.tokens), 1)
+const peak = Math.max(...usage.days.map((_, i) => dayTotal(i)), 1)
 
-const range =
-  usage.first && usage.last
-    ? usage.first === usage.last
-      ? formatDay(usage.first)
-      : `${formatDay(usage.first)} – ${formatDay(usage.last)}`
-    : null
+function dayTotal(i: number) {
+  return usage.tools.reduce((sum, tool) => sum + tool.daily[i], 0)
+}
 ---
 
-{tools.length > 0 && (
-    <section aria-labelledby="ai-usage-heading" data-ai-usage>
-      <header>
-        <h2 id="ai-usage-heading">AI usage</h2>
-        <p>Tokens the robots burned helping me build things.</p>
-      </header>
+<section aria-labelledby="ai-usage-heading">
+  <h2 id="ai-usage-heading">Clanker usage</h2>
 
-      <usage-summary>
-        <strong data-usage-total>{compact.format(total)}</strong>
-        <span>tokens processed</span>
-        <small data-usage-meta>
-          {integer.format(usage.totals.sessions)} sessions ·{" "}
-          {integer.format(usage.totals.activeDays)} active days ·{" "}
-          {integer.format(usage.totals.models)} models
-          {range && ` · ${range}`}
-        </small>
-      </usage-summary>
+  <usage-total>
+    <strong>{compact.format(usage.tokens)}</strong>
+    tokens processed
+    <small>
+      {number.format(usage.sessions)}
+      sessions · {usage.activeDays} active days · {usage.models} models ·
+      {formatDay(usage.first)}
+      – {formatDay(usage.last)}
+    </small>
+  </usage-total>
 
-      <usage-spark aria-hidden="true" data-usage-spark>
-        {days.map((day) => (
-            <i
-              style={`--h: ${Math.max(3, Math.round((day.tokens / peak) * 100))}%`}
-              data-zero={day.tokens === 0 ? "" : undefined}
-              title={`${formatDay(day.date)}: ${integer.format(day.tokens)} tokens`}
-            />
-          ))}
-      </usage-spark>
+  <usage-spark aria-hidden="true">
+    {days.map((day) => (
+        <usage-day data-tip={day.tip}>
+          {day.parts.map((part) => (
+              <i data-provider={part.id} style={`--h: ${part.tokens / peak}`} />
+            ))}
+        </usage-day>
+      ))}
+  </usage-spark>
 
-      <usage-tools>
-        {tools.map((tool) => (
-            <div data-tool={tool.id}>
-              <usage-tool-head>
-                <span>{tool.label}</span>
-                <span data-tool-total>{compact.format(tool.tokens.total)}</span>
-              </usage-tool-head>
-              <usage-bar
-                data-tool-bar
-                style={`--value: ${Math.max(1, (tool.tokens.total / total) * 100)}%`}
-              >
-                <i />
-              </usage-bar>
-              <small data-tool-meta>
-                {integer.format(tool.sessions)} sessions ·{" "}
-                {integer.format(tool.activeDays)} active days
-              </small>
-            </div>
-          ))}
-      </usage-tools>
+  <usage-share>
+    {usage.tools.map((tool) => {
+      const share = Math.round((tool.tokens / usage.tokens) * 100)
+      const tip = `${tool.label} · ${compact.format(tool.tokens)} tokens (${share}%)\n${number.format(tool.sessions)} sessions · ${tool.activeDays} active days`
+      return (
+        <usage-segment
+          data-provider={tool.id}
+          data-tip={tip}
+          tabindex="0"
+          aria-label={tip.replace("\n", ", ")}
+          style={`flex-grow: ${tool.tokens}`}
+        />
+      )
+    })}
+  </usage-share>
 
-      <usage-plan data-claude-plan hidden>
-        <plan-head>
-          <h3>Claude plan</h3>
-          <small data-plan-updated></small>
-        </plan-head>
-        <plan-row data-plan-row="session">
-          <plan-label>
-            <span data-plan-label>5-hour window</span>
-            <span data-plan-percent></span>
-          </plan-label>
-          <usage-bar data-plan-bar><i></i></usage-bar>
-          <small data-plan-reset></small>
-        </plan-row>
-        <plan-row data-plan-row="weekly">
-          <plan-label>
-            <span data-plan-label>Weekly</span>
-            <span data-plan-percent></span>
-          </plan-label>
-          <usage-bar data-plan-bar><i></i></usage-bar>
-          <small data-plan-reset></small>
-        </plan-row>
-        <plan-row data-plan-row="scoped" hidden>
-          <plan-label>
-            <span data-plan-label>Scoped weekly</span>
-            <span data-plan-percent></span>
-          </plan-label>
-          <usage-bar data-plan-bar><i></i></usage-bar>
-          <small data-plan-reset></small>
-        </plan-row>
-      </usage-plan>
+  <usage-legend>
+    {usage.tools.map((tool) => (
+      <span data-provider={tool.id}>{tool.label}</span>
+    ))}
+  </usage-legend>
 
-      <usage-note>
-        From local session logs · updated{" "}
-        <span data-usage-updated>
-          {shortDate.format(new Date(usage.generatedAt))}
-        </span>
-      </usage-note>
-    </section>
-  )}
+  <usage-limits hidden>
+    <h3>Plan limits</h3>
+    <small>updated <time data-ago></time></small>
+    {PLANS.map((plan) => (
+        <usage-plan data-provider={plan.id} hidden>
+          <span>{plan.name}</span>
+          {plan.windows.map((window) => (
+              <usage-row data-window={window}>
+                <span>{WINDOWS[window]}</span>
+                <span data-percent />
+                <usage-bar />
+                <small>
+                  <span data-verb /> <time data-ago />
+                </small>
+              </usage-row>
+            ))}
+        </usage-plan>
+      ))}
+  </usage-limits>
+
+  <small>
+    From local session logs · updated {formatDay(usage.generatedAt)}
+  </small>
+</section>
 
 <script>
-  type Usage = {
+  import { timeAgo } from "@/lib/ephemeral"
+
+  const LIMITS_URL =
+    "https://raw.githubusercontent.com/toasty330x/toasty330x.github.io/usage-data/limits.json"
+
+  type Limit = { percent: number; resetsAt: string }
+  type Limits = {
     generatedAt: string
-    totalTokens: number
-    first: string
-    last: string
-    totals: { sessions: number; activeDays: number; models: number }
-    tools: {
-      id: string
-      sessions: number
-      activeDays: number
-      tokens: { total: number }
-      daily: { date: string; tokens: number }[]
-    }[]
+    plans: Record<string, Record<string, Limit | null>>
   }
 
-  type PlanLimit = { percent: number; resetsAt: string }
-  type PlanUsage = {
-    generatedAt: string
-    session: PlanLimit | null
-    weekly: PlanLimit | null
-    scoped: { name: string; percent: number; resetsAt: string }[]
+  // ephemeral.ts keeps every time[data-ago] current from here on.
+  function setTime(time: HTMLTimeElement, iso: string) {
+    time.dateTime = iso
+    time.textContent = timeAgo(new Date(iso))
   }
 
-  const PLAN_URL =
-    "https://raw.githubusercontent.com/toasty330x/toasty330x.github.io/usage-data/claude-usage.json"
-  const section = document.querySelector<HTMLElement>("[data-ai-usage]")
-
-  if (section) {
-    const compact = new Intl.NumberFormat("en-US", {
-      notation: "compact",
-      maximumFractionDigits: 1,
-    })
-    const integer = new Intl.NumberFormat("en-US")
-    const shortDate = new Intl.DateTimeFormat("en-US", {
-      month: "short",
-      day: "numeric",
-      timeZone: "UTC",
-    })
-    const resetDate = new Intl.DateTimeFormat("en-US", {
-      month: "short",
-      day: "numeric",
-      hour: "numeric",
-      minute: "2-digit",
-      timeZone: "UTC",
-    })
-    const formatDay = (date: string) =>
-      shortDate.format(new Date(`${date}T00:00:00Z`))
-    let renderedAt = ""
-    let renderedPlanAt = ""
-
-    const render = (data: Usage) => {
-      if (data.generatedAt === renderedAt) return
-      renderedAt = data.generatedAt
-
-      const total = section.querySelector<HTMLElement>("[data-usage-total]")
-      const meta = section.querySelector<HTMLElement>("[data-usage-meta]")
-      const updated = section.querySelector<HTMLElement>("[data-usage-updated]")
-      if (total) total.textContent = compact.format(data.totalTokens)
-      if (updated) {
-        updated.textContent = shortDate.format(new Date(data.generatedAt))
-      }
-      if (meta) {
-        const range =
-          data.first === data.last
-            ? formatDay(data.first)
-            : `${formatDay(data.first)} – ${formatDay(data.last)}`
-        meta.textContent = `${integer.format(data.totals.sessions)} sessions · ${integer.format(data.totals.activeDays)} active days · ${integer.format(data.totals.models)} models · ${range}`
-      }
-
-      const daily = new Map<string, number>()
-      for (const tool of data.tools) {
-        for (const day of tool.daily) {
-          daily.set(day.date, (daily.get(day.date) ?? 0) + day.tokens)
-        }
-      }
-      const generated = new Date(data.generatedAt)
-      const end = Date.UTC(
-        generated.getUTCFullYear(),
-        generated.getUTCMonth(),
-        generated.getUTCDate(),
-      )
-      const days = Array.from({ length: 28 }, (_, i) => {
-        const date = new Date(end - (27 - i) * 86_400_000)
-          .toISOString()
-          .slice(0, 10)
-        return { date, tokens: daily.get(date) ?? 0 }
-      })
-      const peak = Math.max(...days.map((day) => day.tokens), 1)
-      const spark = section.querySelector<HTMLElement>("[data-usage-spark]")
-      spark?.replaceChildren(
-        ...days.map((day) => {
-          const bar = document.createElement("i")
-          bar.style.setProperty(
-            "--h",
-            `${Math.max(3, Math.round((day.tokens / peak) * 100))}%`,
-          )
-          if (day.tokens === 0) bar.dataset.zero = ""
-          bar.title = `${formatDay(day.date)}: ${integer.format(day.tokens)} tokens`
-          return bar
-        }),
-      )
-
-      for (const row of section.querySelectorAll<HTMLElement>("[data-tool]")) {
-        const tool = data.tools.find((entry) => entry.id === row.dataset.tool)
-        row.hidden = !tool
-        if (!tool) continue
-
-        const toolTotal = row.querySelector<HTMLElement>("[data-tool-total]")
-        const toolMeta = row.querySelector<HTMLElement>("[data-tool-meta]")
-        const bar = row.querySelector<HTMLElement>("[data-tool-bar]")
-        if (toolTotal) toolTotal.textContent = compact.format(tool.tokens.total)
-        if (toolMeta) {
-          toolMeta.textContent = `${integer.format(tool.sessions)} sessions · ${integer.format(tool.activeDays)} active days`
-        }
-        bar?.style.setProperty(
-          "--value",
-          `${Math.max(1, (tool.tokens.total / data.totalTokens) * 100)}%`,
-        )
-      }
+  async function loadLimits(): Promise<Limits> {
+    const response = await fetch(LIMITS_URL)
+    if (response.ok) return response.json()
+    // Local preview fallback while usage-data/limits.json hasn't been pushed yet.
+    if (import.meta.env.DEV) {
+      const local = await fetch("/.astro/limits.json")
+      if (local.ok) return local.json()
     }
+    throw new Error(`HTTP ${response.status}`)
+  }
 
-    const renderPlan = (data: PlanUsage) => {
-      if (data.generatedAt === renderedPlanAt) return
-      renderedPlanAt = data.generatedAt
+  async function showLimits(root: HTMLElement) {
+    const data = await loadLimits()
 
-      const plan = section.querySelector<HTMLElement>("[data-claude-plan]")
-      const updated = section.querySelector<HTMLElement>("[data-plan-updated]")
-      if (!plan) return
-      plan.hidden = false
-      if (updated) {
-        updated.textContent = `updated ${shortDate.format(new Date(data.generatedAt))}`
-      }
+    for (const plan of root.querySelectorAll<HTMLElement>("usage-plan")) {
+      const limits = data.plans[plan.dataset.provider!]
+      if (!limits) continue
 
-      const renderRow = (key: string, label: string, limit?: PlanLimit) => {
-        const row = section.querySelector<HTMLElement>(
-          `[data-plan-row="${key}"]`,
-        )
-        if (!row) return
+      for (const row of plan.querySelectorAll<HTMLElement>("usage-row")) {
+        const limit = limits[row.dataset.window!]
         row.hidden = !limit
-        if (!limit) return
+        if (!limit) continue
 
-        const name = row.querySelector<HTMLElement>("[data-plan-label]")
-        const percent = row.querySelector<HTMLElement>("[data-plan-percent]")
-        const reset = row.querySelector<HTMLElement>("[data-plan-reset]")
-        const bar = row.querySelector<HTMLElement>("[data-plan-bar]")
-        if (name) name.textContent = label
-        if (percent) percent.textContent = `${limit.percent.toFixed(1)}%`
-        if (reset) {
-          reset.textContent = `resets ${resetDate.format(new Date(limit.resetsAt))} UTC`
-        }
-        if (bar) {
-          bar.style.setProperty(
-            "--value",
-            `${Math.max(1, Math.min(100, limit.percent))}%`,
-          )
-          bar.dataset.severity =
-            limit.percent >= 95
-              ? "critical"
-              : limit.percent >= 80
-                ? "warning"
-                : "normal"
-        }
+        // A window that has ended since the snapshot started again from zero.
+        const ended = Date.parse(limit.resetsAt) < Date.now()
+        const percent = ended ? 0 : limit.percent
+        row.style.setProperty("--used", String(percent))
+        row.querySelector("[data-percent]")!.textContent = `${percent}%`
+        row.querySelector("[data-verb]")!.textContent = ended
+          ? "reset"
+          : "resets"
+        setTime(row.querySelector("time")!, limit.resetsAt)
       }
-
-      renderRow("session", "5-hour window", data.session ?? undefined)
-      renderRow("weekly", "Weekly", data.weekly ?? undefined)
-      renderRow(
-        "scoped",
-        data.scoped[0] ? `${data.scoped[0].name} weekly` : "Scoped weekly",
-        data.scoped[0],
-      )
+      plan.hidden = false
     }
 
-    const load = async () => {
-      try {
-        const url = new URL("ai-usage.json", document.baseURI)
-        url.searchParams.set("v", String(Date.now()))
-        const response = await fetch(url, { cache: "no-store" })
-        if (!response.ok) return
-        render((await response.json()) as Usage)
-      } catch {
-        // Keep the last server-rendered numbers.
-      }
-    }
-
-    const loadPlan = async () => {
-      try {
-        const url = new URL(PLAN_URL)
-        url.searchParams.set("v", String(Date.now()))
-        const response = await fetch(url, { cache: "no-store" })
-        if (!response.ok) return
-        renderPlan((await response.json()) as PlanUsage)
-      } catch {
-        // The plan section stays hidden until the workflow publishes data.
-      }
-    }
-
-    void load()
-    void loadPlan()
-    setInterval(() => {
-      void load()
-      void loadPlan()
-    }, 60_000)
-    document.addEventListener("visibilitychange", () => {
-      if (!document.hidden) {
-        void load()
-        void loadPlan()
-      }
-    })
+    setTime(root.querySelector(":scope > small time")!, data.generatedAt)
+    root.hidden = false
   }
+
+  const limits = document.querySelector<HTMLElement>("usage-limits")
+  // The limits are an extra: without a snapshot the section just stays hidden.
+  if (limits) showLimits(limits).catch(() => {})
 </script>
 
 <style>
   section {
+    --claude: light-dark(oklch(62% 0.14 45), oklch(73% 0.13 48));
+    --opencode: light-dark(oklch(58% 0.16 255), oklch(73% 0.13 250));
+
     margin-block-start: var(--space-l);
     padding: var(--space-s);
+    font-size: var(--step--1);
     background-color: color-mix(in oklab, var(--muted) 25%, transparent);
     border: 1px solid var(--border);
     border-radius: var(--radius-xl);
   }
 
-  header {
-    margin-block-end: var(--space-xs);
-
-    h2 {
-      font-size: var(--step-1);
-      font-weight: var(--font-weight-medium);
-    }
-
-    p {
-      font-size: var(--step--1);
-      color: var(--muted-foreground);
-    }
+  [data-provider="claude"] {
+    --provider: var(--claude);
   }
 
-  usage-summary {
-    display: flex;
-    flex-direction: column;
+  [data-provider="opencode"] {
+    --provider: var(--opencode);
+  }
+
+  h2 {
     margin-block-end: var(--space-xs);
+    font-size: var(--step-1);
+    font-weight: var(--font-weight-medium);
+  }
+
+  small {
+    display: block;
+    font-size: inherit;
+    color: var(--muted-foreground);
+  }
+
+  usage-total {
+    display: block;
+    color: var(--muted-foreground);
 
     strong {
+      display: block;
       font-size: var(--step-3);
       line-height: 1;
       font-weight: var(--font-weight-medium);
       letter-spacing: -0.02em;
-    }
-
-    span {
-      font-size: var(--step--1);
-      color: var(--muted-foreground);
-    }
-
-    small {
-      margin-block-start: var(--space-2xs);
-      font-size: var(--step--1);
-      color: var(--muted-foreground);
+      color: var(--foreground);
     }
   }
 
   usage-spark {
     display: flex;
-    align-items: flex-end;
-    gap: 2px;
     block-size: 2.5rem;
     margin-block: var(--space-xs);
+  }
+
+  /* Each day is a full-height column, so a short bar is still easy to hover.
+     Its providers stack upward from a baseline. */
+  usage-day {
+    --baseline: 2px;
+
+    position: relative;
+    display: flex;
+    flex: 1;
+    flex-direction: column-reverse;
+    padding-inline: 1px;
+
+    &::before {
+      content: "";
+      flex: none;
+      block-size: var(--baseline);
+      background-color: color-mix(
+        in oklab,
+        var(--muted-foreground) 40%,
+        transparent
+      );
+    }
 
     i {
-      flex: 1;
-      block-size: var(--h);
-      min-block-size: 2px;
-      background-color: color-mix(in oklab, var(--foreground) 70%, transparent);
-      border-radius: var(--radius-xs);
+      flex: none;
+      block-size: calc((100% - var(--baseline)) * var(--h));
+      background-color: var(--provider);
 
-      &[data-zero] {
-        background-color: color-mix(in oklab, var(--muted) 80%, transparent);
+      &:last-child {
+        border-radius: var(--radius-xs) var(--radius-xs) 0 0;
       }
+    }
 
-      &:hover {
-        background-color: var(--foreground);
-      }
+    &:hover i {
+      filter: brightness(1.2);
+    }
+
+    /* Keep the tooltip inside the card at either end. */
+    &:nth-child(-n + 6):is(:hover, :focus-visible)::after {
+      inset-inline-start: 0;
+      translate: none;
+    }
+
+    &:nth-last-child(-n + 6):is(:hover, :focus-visible)::after {
+      inset-inline: auto 0;
+      translate: none;
     }
   }
 
-  usage-tools {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-xs);
+  [data-tip] {
+    position: relative;
 
-    > div {
-      display: flex;
-      flex-direction: column;
-      gap: var(--space-3xs);
-
-      &:nth-child(2) usage-bar i {
-        background-color: var(--muted-foreground);
-      }
-    }
-
-    small {
-      font-size: var(--step--1);
-      color: var(--muted-foreground);
+    &:is(:hover, :focus-visible)::after {
+      content: attr(data-tip);
+      position: absolute;
+      inset-block-end: calc(100% + 4px);
+      inset-inline-start: 50%;
+      z-index: 1;
+      padding: 0.125rem 0.375rem;
+      line-height: 1.4;
+      white-space: pre;
+      pointer-events: none;
+      color: var(--background);
+      background-color: var(--foreground);
+      border-radius: var(--radius-md);
+      translate: -50%;
     }
   }
 
-  usage-tool-head {
+  usage-share {
     display: flex;
-    justify-content: space-between;
-    font-size: var(--step--1);
+    gap: 2px;
+    block-size: 8px;
+    margin-block-start: var(--space-xs);
+  }
 
-    span:last-child {
+  usage-segment {
+    min-inline-size: 4px;
+    background-color: var(--provider);
+    outline: none;
+
+    &:first-child {
+      border-start-start-radius: var(--radius-full);
+      border-end-start-radius: var(--radius-full);
+
+      &:is(:hover, :focus-visible)::after {
+        inset-inline-start: 0;
+        translate: none;
+      }
+    }
+
+    &:last-child {
+      border-start-end-radius: var(--radius-full);
+      border-end-end-radius: var(--radius-full);
+    }
+
+    &:last-child:not(:first-child):is(:hover, :focus-visible)::after {
+      inset-inline: auto 0;
+      translate: none;
+    }
+
+    &:is(:hover, :focus-visible) {
+      filter: brightness(1.2);
+    }
+  }
+
+  usage-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-xs) var(--space-s);
+    margin-block-start: var(--space-2xs);
+    color: var(--muted-foreground);
+  }
+
+  usage-legend span::before,
+  usage-plan > span::before {
+    content: "";
+    display: inline-block;
+    inline-size: 0.5em;
+    aspect-ratio: 1;
+    margin-inline-end: 0.5em;
+    background-color: var(--provider);
+    border-radius: var(--radius-full);
+  }
+
+  usage-row {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: var(--space-3xs);
+    margin-block-start: var(--space-xs);
+
+    span:nth-child(2) {
       color: var(--muted-foreground);
       font-variant-numeric: tabular-nums;
+    }
+
+    usage-bar,
+    small {
+      grid-column: 1 / -1;
     }
   }
 
   usage-bar {
-    display: block;
     block-size: 4px;
-    overflow: hidden;
-    background-color: color-mix(in oklab, var(--muted) 50%, transparent);
+    background: linear-gradient(
+      to right,
+      var(--fill, var(--provider)) calc(var(--used) * 1%),
+      color-mix(in oklab, var(--muted) 50%, transparent) 0
+    );
     border-radius: var(--radius-full);
-
-    i {
-      display: block;
-      block-size: 100%;
-      inline-size: var(--value);
-      background-color: var(--foreground);
-      border-radius: inherit;
-    }
-
-    &[data-severity="warning"] i {
-      background-color: color-mix(
-        in oklab,
-        var(--foreground) 55%,
-        var(--destructive)
-      );
-    }
-
-    &[data-severity="critical"] i {
-      background-color: var(--destructive);
-    }
   }
 
-  usage-plan {
-    display: block;
+  usage-limits {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: baseline;
     margin-block-start: var(--space-s);
     padding-block-start: var(--space-s);
     border-block-start: 1px solid var(--border);
 
-    &[hidden] {
-      display: none;
-    }
-
-    plan-head {
-      display: flex;
-      align-items: baseline;
-      justify-content: space-between;
-      margin-block-end: var(--space-xs);
-
-      h3 {
-        font-size: var(--step-0);
-        font-weight: var(--font-weight-medium);
-      }
-
-      small {
-        font-size: var(--step--1);
-        color: var(--muted-foreground);
-      }
-    }
-
-    plan-row {
-      display: flex;
-      flex-direction: column;
-      gap: var(--space-3xs);
-
-      &[hidden] {
-        display: none;
-      }
-
-      + plan-row {
-        margin-block-start: var(--space-xs);
-      }
-
-      small {
-        font-size: var(--step--1);
-        color: var(--muted-foreground);
-      }
-    }
-
-    plan-label {
-      display: flex;
-      justify-content: space-between;
-      font-size: var(--step--1);
-
-      span:last-child {
-        color: var(--muted-foreground);
-        font-variant-numeric: tabular-nums;
-      }
+    h3 {
+      font-size: var(--step-0);
+      font-weight: var(--font-weight-medium);
     }
   }
 
-  usage-note {
-    display: block;
+  /* One provider's limits, side by side. */
+  usage-plan {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    grid-column: 1 / -1;
+    gap: 0 var(--space-s);
     margin-block-start: var(--space-xs);
-    font-size: var(--step--1);
+
+    > span {
+      grid-column: 1 / -1;
+    }
+
+    usage-row {
+      align-content: start;
+      margin-block-start: var(--space-3xs);
+
+      span:first-child {
+        color: var(--muted-foreground);
+      }
+
+      span:nth-child(2) {
+        color: var(--foreground);
+      }
+    }
+
+    /* Shades from the provider's color to red over the last 20% of a limit. */
+    usage-bar {
+      --fill: color-mix(
+        in oklab,
+        var(--destructive) clamp(0%, (var(--used) - 80) * 5%, 100%),
+        var(--provider)
+      );
+    }
+  }
+
+  section > small:last-child {
+    margin-block-start: var(--space-xs);
     color: color-mix(in oklab, var(--muted-foreground) 70%, transparent);
   }
 </style>
