@@ -1,0 +1,354 @@
+---
+import usage from "@/data/ai-usage.json"
+
+const compact = new Intl.NumberFormat("en-US", {
+  notation: "compact",
+  maximumFractionDigits: 1,
+})
+const integer = new Intl.NumberFormat("en-US")
+const shortDate = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "numeric",
+  timeZone: "UTC",
+})
+const formatDay = (date: string) =>
+  shortDate.format(new Date(`${date}T00:00:00Z`))
+
+const tools = usage.tools.filter((tool) => tool.tokens.total > 0)
+const total = usage.totalTokens
+
+const daily = new Map<string, number>()
+for (const tool of tools) {
+  for (const day of tool.daily) {
+    daily.set(day.date, (daily.get(day.date) ?? 0) + day.tokens)
+  }
+}
+
+const generated = new Date(usage.generatedAt)
+const end = Date.UTC(
+  generated.getUTCFullYear(),
+  generated.getUTCMonth(),
+  generated.getUTCDate(),
+)
+const days = Array.from({ length: 28 }, (_, i) => {
+  const date = new Date(end - (27 - i) * 86_400_000).toISOString().slice(0, 10)
+  return { date, tokens: daily.get(date) ?? 0 }
+})
+const peak = Math.max(...days.map((day) => day.tokens), 1)
+
+const range =
+  usage.first && usage.last
+    ? usage.first === usage.last
+      ? formatDay(usage.first)
+      : `${formatDay(usage.first)} – ${formatDay(usage.last)}`
+    : null
+---
+
+{tools.length > 0 && (
+    <section aria-labelledby="ai-usage-heading" data-ai-usage>
+      <header>
+        <h2 id="ai-usage-heading">AI usage</h2>
+        <p>Tokens the robots burned helping me build things.</p>
+      </header>
+
+      <usage-summary>
+        <strong data-usage-total>{compact.format(total)}</strong>
+        <span>tokens processed</span>
+        <small data-usage-meta>
+          {integer.format(usage.totals.sessions)} sessions ·{" "}
+          {integer.format(usage.totals.activeDays)} active days ·{" "}
+          {integer.format(usage.totals.models)} models
+          {range && ` · ${range}`}
+        </small>
+      </usage-summary>
+
+      <usage-spark aria-hidden="true" data-usage-spark>
+        {days.map((day) => (
+            <i
+              style={`--h: ${Math.max(3, Math.round((day.tokens / peak) * 100))}%`}
+              data-zero={day.tokens === 0 ? "" : undefined}
+              title={`${formatDay(day.date)}: ${integer.format(day.tokens)} tokens`}
+            />
+          ))}
+      </usage-spark>
+
+      <usage-tools>
+        {tools.map((tool) => (
+            <div data-tool={tool.id}>
+              <usage-tool-head>
+                <span>{tool.label}</span>
+                <span data-tool-total>{compact.format(tool.tokens.total)}</span>
+              </usage-tool-head>
+              <usage-bar
+                data-tool-bar
+                style={`--value: ${Math.max(1, (tool.tokens.total / total) * 100)}%`}
+              >
+                <i />
+              </usage-bar>
+              <small data-tool-meta>
+                {integer.format(tool.sessions)} sessions ·{" "}
+                {integer.format(tool.activeDays)} active days
+              </small>
+            </div>
+          ))}
+      </usage-tools>
+
+      <usage-note>
+        From local session logs · updated{" "}
+        <span data-usage-updated>
+          {shortDate.format(new Date(usage.generatedAt))}
+        </span>
+      </usage-note>
+    </section>
+  )}
+
+<script>
+  type Usage = {
+    generatedAt: string
+    totalTokens: number
+    first: string
+    last: string
+    totals: { sessions: number; activeDays: number; models: number }
+    tools: {
+      id: string
+      sessions: number
+      activeDays: number
+      tokens: { total: number }
+      daily: { date: string; tokens: number }[]
+    }[]
+  }
+
+  const section = document.querySelector<HTMLElement>("[data-ai-usage]")
+
+  if (section) {
+    const compact = new Intl.NumberFormat("en-US", {
+      notation: "compact",
+      maximumFractionDigits: 1,
+    })
+    const integer = new Intl.NumberFormat("en-US")
+    const shortDate = new Intl.DateTimeFormat("en-US", {
+      month: "short",
+      day: "numeric",
+      timeZone: "UTC",
+    })
+    const formatDay = (date: string) =>
+      shortDate.format(new Date(`${date}T00:00:00Z`))
+    let renderedAt = ""
+
+    const render = (data: Usage) => {
+      if (data.generatedAt === renderedAt) return
+      renderedAt = data.generatedAt
+
+      const total = section.querySelector<HTMLElement>("[data-usage-total]")
+      const meta = section.querySelector<HTMLElement>("[data-usage-meta]")
+      const updated = section.querySelector<HTMLElement>("[data-usage-updated]")
+      if (total) total.textContent = compact.format(data.totalTokens)
+      if (updated) {
+        updated.textContent = shortDate.format(new Date(data.generatedAt))
+      }
+      if (meta) {
+        const range =
+          data.first === data.last
+            ? formatDay(data.first)
+            : `${formatDay(data.first)} – ${formatDay(data.last)}`
+        meta.textContent = `${integer.format(data.totals.sessions)} sessions · ${integer.format(data.totals.activeDays)} active days · ${integer.format(data.totals.models)} models · ${range}`
+      }
+
+      const daily = new Map<string, number>()
+      for (const tool of data.tools) {
+        for (const day of tool.daily) {
+          daily.set(day.date, (daily.get(day.date) ?? 0) + day.tokens)
+        }
+      }
+      const generated = new Date(data.generatedAt)
+      const end = Date.UTC(
+        generated.getUTCFullYear(),
+        generated.getUTCMonth(),
+        generated.getUTCDate(),
+      )
+      const days = Array.from({ length: 28 }, (_, i) => {
+        const date = new Date(end - (27 - i) * 86_400_000)
+          .toISOString()
+          .slice(0, 10)
+        return { date, tokens: daily.get(date) ?? 0 }
+      })
+      const peak = Math.max(...days.map((day) => day.tokens), 1)
+      const spark = section.querySelector<HTMLElement>("[data-usage-spark]")
+      spark?.replaceChildren(
+        ...days.map((day) => {
+          const bar = document.createElement("i")
+          bar.style.setProperty(
+            "--h",
+            `${Math.max(3, Math.round((day.tokens / peak) * 100))}%`,
+          )
+          if (day.tokens === 0) bar.dataset.zero = ""
+          bar.title = `${formatDay(day.date)}: ${integer.format(day.tokens)} tokens`
+          return bar
+        }),
+      )
+
+      for (const row of section.querySelectorAll<HTMLElement>("[data-tool]")) {
+        const tool = data.tools.find((entry) => entry.id === row.dataset.tool)
+        row.hidden = !tool
+        if (!tool) continue
+
+        const toolTotal = row.querySelector<HTMLElement>("[data-tool-total]")
+        const toolMeta = row.querySelector<HTMLElement>("[data-tool-meta]")
+        const bar = row.querySelector<HTMLElement>("[data-tool-bar]")
+        if (toolTotal) toolTotal.textContent = compact.format(tool.tokens.total)
+        if (toolMeta) {
+          toolMeta.textContent = `${integer.format(tool.sessions)} sessions · ${integer.format(tool.activeDays)} active days`
+        }
+        bar?.style.setProperty(
+          "--value",
+          `${Math.max(1, (tool.tokens.total / data.totalTokens) * 100)}%`,
+        )
+      }
+    }
+
+    const load = async () => {
+      try {
+        const url = new URL("ai-usage.json", document.baseURI)
+        url.searchParams.set("v", String(Date.now()))
+        const response = await fetch(url, { cache: "no-store" })
+        if (!response.ok) return
+        render((await response.json()) as Usage)
+      } catch {
+        // Keep the last server-rendered numbers.
+      }
+    }
+
+    void load()
+    setInterval(load, 60_000)
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) void load()
+    })
+  }
+</script>
+
+<style>
+  section {
+    margin-block-start: var(--space-l);
+    padding: var(--space-s);
+    background-color: color-mix(in oklab, var(--muted) 25%, transparent);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-xl);
+  }
+
+  header {
+    margin-block-end: var(--space-xs);
+
+    h2 {
+      font-size: var(--step-1);
+      font-weight: var(--font-weight-medium);
+    }
+
+    p {
+      font-size: var(--step--1);
+      color: var(--muted-foreground);
+    }
+  }
+
+  usage-summary {
+    display: flex;
+    flex-direction: column;
+    margin-block-end: var(--space-xs);
+
+    strong {
+      font-size: var(--step-3);
+      line-height: 1;
+      font-weight: var(--font-weight-medium);
+      letter-spacing: -0.02em;
+    }
+
+    span {
+      font-size: var(--step--1);
+      color: var(--muted-foreground);
+    }
+
+    small {
+      margin-block-start: var(--space-2xs);
+      font-size: var(--step--1);
+      color: var(--muted-foreground);
+    }
+  }
+
+  usage-spark {
+    display: flex;
+    align-items: flex-end;
+    gap: 2px;
+    block-size: 2.5rem;
+    margin-block: var(--space-xs);
+
+    i {
+      flex: 1;
+      block-size: var(--h);
+      min-block-size: 2px;
+      background-color: color-mix(in oklab, var(--foreground) 70%, transparent);
+      border-radius: var(--radius-xs);
+
+      &[data-zero] {
+        background-color: color-mix(in oklab, var(--muted) 80%, transparent);
+      }
+
+      &:hover {
+        background-color: var(--foreground);
+      }
+    }
+  }
+
+  usage-tools {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-xs);
+
+    > div {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-3xs);
+
+      &:nth-child(2) usage-bar i {
+        background-color: var(--muted-foreground);
+      }
+    }
+
+    small {
+      font-size: var(--step--1);
+      color: var(--muted-foreground);
+    }
+  }
+
+  usage-tool-head {
+    display: flex;
+    justify-content: space-between;
+    font-size: var(--step--1);
+
+    span:last-child {
+      color: var(--muted-foreground);
+      font-variant-numeric: tabular-nums;
+    }
+  }
+
+  usage-bar {
+    display: block;
+    block-size: 4px;
+    overflow: hidden;
+    background-color: color-mix(in oklab, var(--muted) 50%, transparent);
+    border-radius: var(--radius-full);
+
+    i {
+      display: block;
+      block-size: 100%;
+      inline-size: var(--value);
+      background-color: var(--foreground);
+      border-radius: inherit;
+    }
+  }
+
+  usage-note {
+    display: block;
+    margin-block-start: var(--space-xs);
+    font-size: var(--step--1);
+    color: color-mix(in oklab, var(--muted-foreground) 70%, transparent);
+  }
+</style>

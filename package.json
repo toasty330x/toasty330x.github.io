@@ -11,6 +11,8 @@
     "preview": "astro preview",
     "astro": "astro",
     "status": "node scripts/status.mjs",
+    "usage": "node scripts/usage.mjs",
+    "usage:publish": "node scripts/usage.mjs --publish",
     "format": "biome format --write .",
     "format:check": "biome format ."
   },
