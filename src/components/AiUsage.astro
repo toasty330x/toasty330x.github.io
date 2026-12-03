@@ -93,6 +93,37 @@ const range =
           ))}
       </usage-tools>
 
+      <usage-plan data-claude-plan hidden>
+        <plan-head>
+          <h3>Claude plan</h3>
+          <small data-plan-updated></small>
+        </plan-head>
+        <plan-row data-plan-row="session">
+          <plan-label>
+            <span data-plan-label>5-hour window</span>
+            <span data-plan-percent></span>
+          </plan-label>
+          <usage-bar data-plan-bar><i></i></usage-bar>
+          <small data-plan-reset></small>
+        </plan-row>
+        <plan-row data-plan-row="weekly">
+          <plan-label>
+            <span data-plan-label>Weekly</span>
+            <span data-plan-percent></span>
+          </plan-label>
+          <usage-bar data-plan-bar><i></i></usage-bar>
+          <small data-plan-reset></small>
+        </plan-row>
+        <plan-row data-plan-row="scoped" hidden>
+          <plan-label>
+            <span data-plan-label>Scoped weekly</span>
+            <span data-plan-percent></span>
+          </plan-label>
+          <usage-bar data-plan-bar><i></i></usage-bar>
+          <small data-plan-reset></small>
+        </plan-row>
+      </usage-plan>
+
       <usage-note>
         From local session logs · updated{" "}
         <span data-usage-updated>
@@ -118,6 +149,16 @@ const range =
     }[]
   }
 
+  type PlanLimit = { percent: number; resetsAt: string }
+  type PlanUsage = {
+    generatedAt: string
+    session: PlanLimit | null
+    weekly: PlanLimit | null
+    scoped: { name: string; percent: number; resetsAt: string }[]
+  }
+
+  const PLAN_URL =
+    "https://raw.githubusercontent.com/toasty330x/toasty330x.github.io/usage-data/public/claude-usage.json"
   const section = document.querySelector<HTMLElement>("[data-ai-usage]")
 
   if (section) {
@@ -131,9 +172,17 @@ const range =
       day: "numeric",
       timeZone: "UTC",
     })
+    const resetDate = new Intl.DateTimeFormat("en-US", {
+      month: "short",
+      day: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+      timeZone: "UTC",
+    })
     const formatDay = (date: string) =>
       shortDate.format(new Date(`${date}T00:00:00Z`))
     let renderedAt = ""
+    let renderedPlanAt = ""
 
     const render = (data: Usage) => {
       if (data.generatedAt === renderedAt) return
@@ -206,6 +255,58 @@ const range =
       }
     }
 
+    const renderPlan = (data: PlanUsage) => {
+      if (data.generatedAt === renderedPlanAt) return
+      renderedPlanAt = data.generatedAt
+
+      const plan = section.querySelector<HTMLElement>("[data-claude-plan]")
+      const updated = section.querySelector<HTMLElement>("[data-plan-updated]")
+      if (!plan) return
+      plan.hidden = false
+      if (updated) {
+        updated.textContent = `updated ${shortDate.format(new Date(data.generatedAt))}`
+      }
+
+      const renderRow = (key: string, label: string, limit?: PlanLimit) => {
+        const row = section.querySelector<HTMLElement>(
+          `[data-plan-row="${key}"]`,
+        )
+        if (!row) return
+        row.hidden = !limit
+        if (!limit) return
+
+        const name = row.querySelector<HTMLElement>("[data-plan-label]")
+        const percent = row.querySelector<HTMLElement>("[data-plan-percent]")
+        const reset = row.querySelector<HTMLElement>("[data-plan-reset]")
+        const bar = row.querySelector<HTMLElement>("[data-plan-bar]")
+        if (name) name.textContent = label
+        if (percent) percent.textContent = `${limit.percent.toFixed(1)}%`
+        if (reset) {
+          reset.textContent = `resets ${resetDate.format(new Date(limit.resetsAt))} UTC`
+        }
+        if (bar) {
+          bar.style.setProperty(
+            "--value",
+            `${Math.max(1, Math.min(100, limit.percent))}%`,
+          )
+          bar.dataset.severity =
+            limit.percent >= 95
+              ? "critical"
+              : limit.percent >= 80
+                ? "warning"
+                : "normal"
+        }
+      }
+
+      renderRow("session", "5-hour window", data.session ?? undefined)
+      renderRow("weekly", "Weekly", data.weekly ?? undefined)
+      renderRow(
+        "scoped",
+        data.scoped[0] ? `${data.scoped[0].name} weekly` : "Scoped weekly",
+        data.scoped[0],
+      )
+    }
+
     const load = async () => {
       try {
         const url = new URL("ai-usage.json", document.baseURI)
@@ -218,10 +319,29 @@ const range =
       }
     }
 
+    const loadPlan = async () => {
+      try {
+        const url = new URL(PLAN_URL)
+        url.searchParams.set("v", String(Date.now()))
+        const response = await fetch(url, { cache: "no-store" })
+        if (!response.ok) return
+        renderPlan((await response.json()) as PlanUsage)
+      } catch {
+        // The plan section stays hidden until the workflow publishes data.
+      }
+    }
+
     void load()
-    setInterval(load, 60_000)
+    void loadPlan()
+    setInterval(() => {
+      void load()
+      void loadPlan()
+    }, 60_000)
     document.addEventListener("visibilitychange", () => {
-      if (!document.hidden) void load()
+      if (!document.hidden) {
+        void load()
+        void loadPlan()
+      }
     })
   }
 </script>
@@ -342,6 +462,76 @@ const range =
       inline-size: var(--value);
       background-color: var(--foreground);
       border-radius: inherit;
+    }
+
+    &[data-severity="warning"] i {
+      background-color: color-mix(
+        in oklab,
+        var(--foreground) 55%,
+        var(--destructive)
+      );
+    }
+
+    &[data-severity="critical"] i {
+      background-color: var(--destructive);
+    }
+  }
+
+  usage-plan {
+    display: block;
+    margin-block-start: var(--space-s);
+    padding-block-start: var(--space-s);
+    border-block-start: 1px solid var(--border);
+
+    &[hidden] {
+      display: none;
+    }
+
+    plan-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      margin-block-end: var(--space-xs);
+
+      h3 {
+        font-size: var(--step-0);
+        font-weight: var(--font-weight-medium);
+      }
+
+      small {
+        font-size: var(--step--1);
+        color: var(--muted-foreground);
+      }
+    }
+
+    plan-row {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-3xs);
+
+      &[hidden] {
+        display: none;
+      }
+
+      + plan-row {
+        margin-block-start: var(--space-xs);
+      }
+
+      small {
+        font-size: var(--step--1);
+        color: var(--muted-foreground);
+      }
+    }
+
+    plan-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: var(--step--1);
+
+      span:last-child {
+        color: var(--muted-foreground);
+        font-variant-numeric: tabular-nums;
+      }
     }
   }
 

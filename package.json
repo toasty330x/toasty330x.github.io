@@ -13,6 +13,7 @@
     "status": "node scripts/status.mjs",
     "usage": "node scripts/usage.mjs",
     "usage:publish": "node scripts/usage.mjs --publish",
+    "usage:claude": "node scripts/claude-usage.mjs",
     "format": "biome format --write .",
     "format:check": "biome format ."
   },
