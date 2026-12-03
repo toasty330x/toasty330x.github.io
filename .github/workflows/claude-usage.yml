@@ -35,9 +35,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add public/claude-usage.json
-          git commit -m "chore: update Claude usage"
-          git switch --orphan usage-data
-          git add public/claude-usage.json
-          git commit -m "chore: publish Claude usage"
-          git push --force origin usage-data
+          blob=$(git hash-object -w public/claude-usage.json)
+          tree=$(printf '100644 blob %s\tclaude-usage.json\n' "$blob" | git mktree)
+          commit=$(git commit-tree "$tree" -m "chore: publish Claude usage")
+          git push --force origin "$commit:refs/heads/usage-data"
