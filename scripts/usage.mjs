@@ -1,13 +1,14 @@
-import { readFileSync, readdirSync, writeFileSync } from "node:fs"
+import { execFileSync } from "node:child_process"
+import { readFileSync, readdirSync } from "node:fs"
 import { homedir } from "node:os"
 import { join } from "node:path"
 import { DatabaseSync } from "node:sqlite"
 
 const CLAUDE_DIR = join(homedir(), ".claude", "projects")
 const OPENCODE_DB = join(homedir(), ".local/share/opencode/opencode.db")
-const OUT_FILE = new URL("../src/data/ai-usage.json", import.meta.url)
+const BRANCH = "usage-tokens"
 const DAY_MS = 86_400_000
-const SPARK_DAYS = 28
+const WINDOW_DAYS = 28
 
 const day = (timestamp) => new Date(timestamp).toISOString().slice(0, 10)
 
@@ -33,6 +34,7 @@ function claudeCode() {
       seen.add(id)
 
       rows.push({
+        tool: "claude",
         session: row.sessionId,
         day: day(row.timestamp),
         model,
@@ -59,6 +61,7 @@ function openCode() {
   return messages.map((message) => {
     const { model, tokens } = JSON.parse(message.data)
     return {
+      tool: "opencode",
       session: message.session_id,
       day: day(message.time_created),
       model: model?.id,
@@ -71,42 +74,42 @@ function openCode() {
   })
 }
 
-const count = (rows, key) => new Set(rows.map((row) => row[key])).size
-const summarize = (rows) => ({
-  tokens: rows.reduce((sum, row) => sum + row.tokens, 0),
-  sessions: count(rows, "session"),
-  activeDays: count(rows, "day"),
-})
+const ids = new Map()
+function anonymous(name) {
+  if (!ids.has(name)) ids.set(name, ids.size)
+  return ids.get(name)
+}
 
-const tools = [
-  { id: "claude", label: "Claude Code", rows: claudeCode() },
-  { id: "opencode", label: "OpenCode", rows: openCode() },
-].map((tool) => ({ ...tool, rows: tool.rows.filter((row) => row.tokens > 0) }))
-const rows = tools.flatMap((tool) => tool.rows)
+const since = day(Date.now() - (WINDOW_DAYS - 1) * DAY_MS)
+const totals = new Map()
+for (const row of [...claudeCode(), ...openCode()]) {
+  if (row.tokens === 0 || row.day < since) continue
 
-const today = Date.parse(day(Date.now()))
-const days = Array.from({ length: SPARK_DAYS }, (_, i) =>
-  day(today - (SPARK_DAYS - 1 - i) * DAY_MS),
-)
-const tokensOn = (rows, date) =>
-  rows.reduce((sum, row) => sum + (row.day === date ? row.tokens : 0), 0)
+  const session = anonymous(row.session)
+  const model = anonymous(row.model)
+  const key = `${row.day} ${row.tool} ${session} ${model}`
+  const total = totals.get(key) ?? { ...row, session, model, tokens: 0 }
+  total.tokens += row.tokens
+  totals.set(key, total)
+}
 
 const usage = {
   generatedAt: new Date().toISOString(),
-  ...summarize(rows),
-  models: count(rows, "model"),
-  days,
-  tools: tools
-    .map(({ id, label, rows }) => ({
-      id,
-      label,
-      ...summarize(rows),
-      daily: days.map((date) => tokensOn(rows, date)),
-    }))
-    .sort((a, b) => b.tokens - a.tokens),
+  rows: [...totals.values()].sort((a, b) => a.day.localeCompare(b.day)),
 }
 
-writeFileSync(OUT_FILE, `${JSON.stringify(usage, null, 2)}\n`)
-console.log(
-  `${usage.tokens.toLocaleString("en-US")} tokens across ${usage.sessions} sessions`,
-)
+function git(args, input) {
+  return execFileSync("git", args, {
+    cwd: new URL("..", import.meta.url),
+    input,
+    encoding: "utf8",
+    env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never" },
+  }).trim()
+}
+
+const blob = git(["hash-object", "-w", "--stdin"], `${JSON.stringify(usage)}\n`)
+const tree = git(["mktree"], `100644 blob ${blob}\tusage.json\n`)
+const commit = git(["commit-tree", tree, "-m", "chore: publish usage"])
+git(["push", "--force", "--quiet", "origin", `${commit}:refs/heads/${BRANCH}`])
+
+console.log(`published ${usage.rows.length} rows since ${since}`)

@@ -1,6 +1,9 @@
 ---
-import usage from "@/data/ai-usage.json"
-
+const TOOLS = [
+  { id: "claude", label: "Claude Code" },
+  { id: "opencode", label: "OpenCode" },
+]
+const DAYS = 28
 const PLANS = [
   { id: "claude", name: "Claude", windows: ["5h", "weekly"] },
   { id: "opencode", name: "OpenCode Go", windows: ["5h", "weekly", "monthly"] },
@@ -10,79 +13,39 @@ const WINDOWS: Record<string, string> = {
   weekly: "Weekly",
   monthly: "Monthly",
 }
-
-const compact = new Intl.NumberFormat("en-US", {
-  notation: "compact",
-  maximumFractionDigits: 1,
-})
-const number = new Intl.NumberFormat("en-US")
-const date = new Intl.DateTimeFormat("en-US", {
-  month: "short",
-  day: "numeric",
-  timeZone: "UTC",
-})
-const formatDay = (day: string) => date.format(new Date(day))
-
-const days = usage.days.map((day, i) => {
-  const parts = usage.tools
-    .map((tool) => ({ ...tool, tokens: tool.daily[i] }))
-    .filter((part) => part.tokens > 0)
-  const total = parts.reduce((sum, part) => sum + part.tokens, 0)
-  const lines = [`${formatDay(day)} · ${compact.format(total)} tokens`]
-  for (const part of parts) {
-    lines.push(`${part.label} ${compact.format(part.tokens)}`)
-  }
-  return { parts, tip: lines.join("\n") }
-})
-const peak = Math.max(...usage.days.map((_, i) => dayTotal(i)), 1)
-
-function dayTotal(i: number) {
-  return usage.tools.reduce((sum, tool) => sum + tool.daily[i], 0)
-}
 ---
 
-<section aria-labelledby="ai-usage-heading">
+<section id="ai-usage" aria-labelledby="ai-usage-heading" hidden>
   <h2 id="ai-usage-heading">Clanker usage</h2>
 
   <usage-total>
-    <strong>{compact.format(usage.tokens)}</strong>
+    <strong data-tokens></strong>
     tokens processed
-    <small>
-      {number.format(usage.sessions)}
-      sessions · {usage.activeDays} active days · {usage.models} models ·
-      {formatDay(usage.days[0])}
-      – {formatDay(usage.days[usage.days.length - 1])}
-    </small>
+    <small data-meta></small>
   </usage-total>
 
   <usage-spark aria-hidden="true">
-    {days.map((day) => (
-        <usage-day data-tip={day.tip}>
-          {day.parts.map((part) => (
-              <i data-provider={part.id} style={`--h: ${part.tokens / peak}`} />
+    {Array.from({ length: DAYS }, () => (
+        <usage-day>
+          {TOOLS.map((tool) => (
+              <i data-provider={tool.id} data-label={tool.label} />
             ))}
         </usage-day>
       ))}
   </usage-spark>
 
   <usage-share>
-    {usage.tools.map((tool) => {
-      const share = Math.round((tool.tokens / usage.tokens) * 100)
-      const tip = `${tool.label} · ${compact.format(tool.tokens)} tokens (${share}%)\n${number.format(tool.sessions)} sessions · ${tool.activeDays} active days`
-      return (
+    {TOOLS.map((tool) => (
         <usage-segment
           data-provider={tool.id}
-          data-tip={tip}
+          data-label={tool.label}
           tabindex="0"
-          aria-label={tip.replace("\n", ", ")}
-          style={`flex-grow: ${tool.tokens}`}
         />
-      )
-    })}
+      ))}
   </usage-share>
 
   <usage-legend>
-    {usage.tools.map((tool) => (
+    {TOOLS.map((tool) => (
       <span data-provider={tool.id}>{tool.label}</span>
     ))}
   </usage-legend>
@@ -111,13 +74,106 @@ function dayTotal(i: number) {
 <script>
   import { timeAgo } from "@/lib/ephemeral"
 
-  const LIMITS_URL =
-    "https://raw.githubusercontent.com/toasty330x/toasty330x.github.io/usage-data/limits.json"
+  const DATA_URL =
+    "https://raw.githubusercontent.com/toasty330x/toasty330x.github.io"
+  const DAY_MS = 86_400_000
 
+  type Row = {
+    tool: string
+    session: number
+    day: string
+    model: number
+    tokens: number
+  }
+  type Usage = { generatedAt: string; rows: Row[] }
   type Limit = { percent: number; resetsAt: string }
   type Limits = {
     generatedAt: string
     plans: Record<string, Record<string, Limit | null>>
+  }
+
+  const compact = new Intl.NumberFormat("en-US", {
+    notation: "compact",
+    maximumFractionDigits: 1,
+  })
+  const number = new Intl.NumberFormat("en-US")
+  const date = new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+  })
+
+  const isoDay = (timestamp: number) =>
+    new Date(timestamp).toISOString().slice(0, 10)
+  const formatDay = (day: string) => date.format(new Date(day))
+  const tokens = (rows: Row[]) => rows.reduce((sum, row) => sum + row.tokens, 0)
+  const count = (rows: Row[], key: keyof Row) =>
+    new Set(rows.map((row) => row[key])).size
+
+  async function load<T>(path: string): Promise<T> {
+    const response = await fetch(`${DATA_URL}/${path}`)
+    if (response.ok) return response.json()
+    throw new Error(`HTTP ${response.status}`)
+  }
+
+  function showUsage(card: HTMLElement, usage: Usage) {
+    const columns = [...card.querySelectorAll<HTMLElement>("usage-day")]
+    const today = Date.parse(isoDay(Date.now()))
+    const days = columns.map((_, i) =>
+      isoDay(today - (columns.length - 1 - i) * DAY_MS),
+    )
+    const rows = usage.rows.filter((row) => row.day >= days[0])
+    const total = tokens(rows)
+    const peak = Math.max(
+      ...days.map((day) => tokens(rows.filter((row) => row.day === day))),
+      1,
+    )
+
+    card.querySelector("[data-tokens]")!.textContent = compact.format(total)
+    card.querySelector("[data-meta]")!.textContent = [
+      `${number.format(count(rows, "session"))} sessions`,
+      `${count(rows, "day")} active days`,
+      `${count(rows, "model")} models`,
+      `${formatDay(days[0])} – ${formatDay(days.at(-1)!)}`,
+    ].join(" · ")
+
+    columns.forEach((column, i) => {
+      const dayRows = rows.filter((row) => row.day === days[i])
+      const lines = [
+        `${formatDay(days[i])} · ${compact.format(tokens(dayRows))} tokens`,
+      ]
+      for (const bar of column.querySelectorAll<HTMLElement>("i")) {
+        const used = tokens(
+          dayRows.filter((row) => row.tool === bar.dataset.provider),
+        )
+        if (used === 0) {
+          bar.remove()
+          continue
+        }
+        bar.style.setProperty("--h", String(used / peak))
+        lines.push(`${bar.dataset.label} ${compact.format(used)}`)
+      }
+      column.dataset.tip = lines.join("\n")
+    })
+
+    for (const segment of card.querySelectorAll<HTMLElement>("usage-segment")) {
+      const tool = segment.dataset.provider
+      const toolRows = rows.filter((row) => row.tool === tool)
+      const used = tokens(toolRows)
+      if (used === 0) {
+        segment.remove()
+        card.querySelector(`usage-legend [data-provider="${tool}"]`)!.remove()
+        continue
+      }
+
+      const share = Math.round((used / total) * 100)
+      const tip = `${segment.dataset.label} · ${compact.format(used)} tokens (${share}%)\n${number.format(count(toolRows, "session"))} sessions · ${count(toolRows, "day")} active days`
+      segment.dataset.tip = tip
+      segment.ariaLabel = tip.replace("\n", ", ")
+      segment.style.flexGrow = String(used)
+    }
+
+    card.hidden = false
   }
 
   function setTime(time: HTMLTimeElement, iso: string) {
@@ -125,15 +181,7 @@ function dayTotal(i: number) {
     time.textContent = timeAgo(new Date(iso))
   }
 
-  async function loadLimits(): Promise<Limits> {
-    const response = await fetch(LIMITS_URL)
-    if (response.ok) return response.json()
-    throw new Error(`HTTP ${response.status}`)
-  }
-
-  async function showLimits(root: HTMLElement) {
-    const data = await loadLimits()
-
+  function showLimits(root: HTMLElement, data: Limits) {
     for (const plan of root.querySelectorAll<HTMLElement>("usage-plan")) {
       const limits = data.plans[plan.dataset.provider!]
       if (!limits) continue
@@ -159,8 +207,15 @@ function dayTotal(i: number) {
     root.hidden = false
   }
 
-  const limits = document.querySelector<HTMLElement>("usage-limits")
-  if (limits) showLimits(limits).catch(() => {})
+  const card = document.getElementById("ai-usage")
+  if (card) {
+    load<Usage>("usage-tokens/usage.json")
+      .then((usage) => showUsage(card, usage))
+      .catch(() => {})
+    load<Limits>("usage-data/limits.json")
+      .then((limits) => showLimits(card.querySelector("usage-limits")!, limits))
+      .catch(() => {})
+  }
 </script>
 
 <style>
