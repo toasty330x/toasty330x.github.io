@@ -1,0 +1,32 @@
+{
+  "generatedAt": "2026-12-05T12:15:11.034Z",
+  "plans": {
+    "claude": {
+      "5h": {
+        "percent": 0,
+        "resetsAt": "2026-12-05T12:30:00.000Z"
+      },
+      "weekly": {
+        "percent": 7,
+        "resetsAt": "2026-12-11T11:00:00.000Z"
+      }
+    },
+    "opencode": {
+      "5h": {
+        "status": "ok",
+        "percent": 0,
+        "resetsAt": "2026-12-05T17:15:10.997Z"
+      },
+      "weekly": {
+        "status": "ok",
+        "percent": 0,
+        "resetsAt": "2026-12-07T00:00:00.000Z"
+      },
+      "monthly": {
+        "status": "rate-limited",
+        "percent": 100,
+        "resetsAt": "2026-12-10T01:25:24.000Z"
+      }
+    }
+  }
+}
