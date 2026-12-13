@@ -60,24 +60,16 @@ async function getNewestFirst<C extends "status" | "highlights">(
   return entries.sort((a, b) => b.data.date.getTime() - a.data.date.getTime())
 }
 
-async function getActive<C extends "status" | "highlights">(collection: C) {
-  const now = Date.now()
-  return (await getNewestFirst(collection)).filter(
-    ({ data }) => expiresAt(data.date, collection).getTime() > now,
-  )
-}
-
 export async function getStatus(): Promise<
   CollectionEntry<"status"> | undefined
 > {
-  return (await getActive("status"))[0]
+  const now = Date.now()
+  return (await getNewestFirst("status")).find(
+    ({ data }) => expiresAt(data.date, "status").getTime() > now,
+  )
 }
 
-export async function getHighlights(): Promise<CollectionEntry<"highlights">[]> {
-  return getActive("highlights")
-}
-
-export async function getAllHighlights(): Promise<
+export async function getHighlights(): Promise<
   CollectionEntry<"highlights">[]
 > {
   return getNewestFirst("highlights")

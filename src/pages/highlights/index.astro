@@ -1,13 +1,13 @@
 ---
 import MetaPage from "@/components/MetaPage.astro"
 import Layout from "@/layouts/Layout.astro"
-import { getAllHighlights } from "@/lib/content"
+import { getHighlights } from "@/lib/content"
 import { formatDate } from "@/lib/utils"
 import { Image } from "astro:assets"
 import { render } from "astro:content"
 
 const highlights = await Promise.all(
-  (await getAllHighlights()).map(async (entry) => ({
+  (await getHighlights()).map(async (entry) => ({
     entry,
     Content: (await render(entry)).Content,
   })),

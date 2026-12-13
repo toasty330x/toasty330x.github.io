@@ -1,4 +1,4 @@
-// Client-side companion to getStatus/getHighlights: the static build can be
+// Client-side companion to getStatus: the static build can be
 // older than the entries it contains, so expired ones are pruned in-browser
 // and relative timestamps are kept fresh.
 

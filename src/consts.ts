@@ -32,5 +32,4 @@ const HOUR = 60 * 60 * 1000;
 // How long ephemeral entries stay visible after their `date`
 export const EXPIRY = {
   status: 24 * HOUR,
-  highlights: 30 * 24 * HOUR,
 } as const;

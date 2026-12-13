@@ -1,11 +1,13 @@
 ---
-import { expiresAt, getHighlights } from "@/lib/content"
+import { getHighlights } from "@/lib/content"
 import { formatDate } from "@/lib/utils"
 import { Image } from "astro:assets"
 import { render } from "astro:content"
 
+const SHOWN = 3
+
 const highlights = await Promise.all(
-  (await getHighlights()).map(async (entry) => ({
+  (await getHighlights()).slice(0, SHOWN).map(async (entry) => ({
     entry,
     Content: (await render(entry)).Content,
   })),
@@ -20,36 +22,29 @@ const highlights = await Promise.all(
           const { date, title, images, alt = "" } = entry.data
           const dialogId = `highlight-${i}`
           return (
-            <li data-expires={expiresAt(date, "highlights").toISOString()}>
+            <li>
               <button
                 type="button"
                 aria-haspopup="dialog"
                 aria-controls={dialogId}
-                aria-label={`Open highlight from ${formatDate(date)}`}
               >
-                {images[0] ? (
-                  <Image src={images[0]} alt={alt} width={480} />
-                ) : (
-                  <tile-text>{title ?? entry.body}</tile-text>
-                )}
-                {images.length > 1 && (
-                  <tile-count aria-hidden="true">{images.length}</tile-count>
-                )}
+                {title && <span>{title}</span>}
+                <time datetime={date.toISOString()}>{formatDate(date)}</time>
               </button>
-              <dialog id={dialogId} aria-label={`Highlight from ${formatDate(date)}`}>
+              <dialog
+                id={dialogId}
+                aria-label={title ?? `Highlight from ${formatDate(date)}`}
+              >
                 <dialog-body>
                   <dialog-header>
-                    <time
-                      datetime={date.toISOString()}
-                      title={formatDate(date)}
-                      data-ago
-                    >
+                    <time datetime={date.toISOString()}>
                       {formatDate(date)}
                     </time>
                     <form method="dialog">
                       <button aria-label="Close">✕</button>
                     </form>
                   </dialog-header>
+                  {title && <h3>{title}</h3>}
                   {images.map((image) => (
                     <Image src={image} alt={alt} width={1200} loading="lazy" />
                   ))}
@@ -68,8 +63,6 @@ const highlights = await Promise.all(
   )}
 
 <script>
-  import "@/lib/ephemeral"
-
   for (const button of document.querySelectorAll<HTMLButtonElement>(
     "section button[aria-haspopup='dialog']",
   )) {
@@ -88,11 +81,6 @@ const highlights = await Promise.all(
 <style>
   section {
     margin-block-start: var(--space-l);
-
-    /* Every tile was pruned client-side after expiring */
-    &:not(:has(li)) {
-      display: none;
-    }
   }
 
   h2 {
@@ -102,52 +90,37 @@ const highlights = await Promise.all(
   }
 
   ul {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    display: flex;
+    flex-direction: column;
     gap: var(--space-3xs);
   }
 
   li > button {
-    position: relative;
-    display: block;
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-2xs);
     inline-size: 100%;
-    aspect-ratio: 1;
-    overflow: hidden;
+    text-align: start;
     cursor: pointer;
-    background-color: color-mix(in oklab, var(--muted) 50%, transparent);
-    border-radius: var(--radius-md);
 
-    :global(img) {
-      inline-size: 100%;
-      block-size: 100%;
-      object-fit: cover;
-      transition: scale 200ms ease;
+    &::before {
+      content: "–";
+      color: var(--muted-foreground);
     }
 
-    &:hover :global(img) {
-      scale: 1.04;
+    time {
+      flex: none;
+      color: var(--muted-foreground);
     }
 
-    tile-text {
-      display: -webkit-box;
-      -webkit-box-orient: vertical;
-      -webkit-line-clamp: 5;
-      overflow: hidden;
-      padding: var(--space-xs);
+    span + time {
+      margin-inline-start: auto;
       font-size: var(--step--1);
-      text-align: start;
-      color: var(--foreground);
     }
 
-    tile-count {
-      position: absolute;
-      inset-block-start: var(--space-3xs);
-      inset-inline-end: var(--space-3xs);
-      padding-inline: var(--space-2xs);
-      font-size: var(--step--1);
-      color: var(--color-neutral-50);
-      background-color: oklch(0% 0 0 / 0.55);
-      border-radius: var(--radius-full);
+    &:hover span,
+    &:hover time:only-child {
+      text-decoration-line: underline;
     }
   }
 
@@ -177,6 +150,11 @@ const highlights = await Promise.all(
       block-size: auto;
       border-radius: var(--radius-md);
     }
+  }
+
+  h3 {
+    font-size: var(--step-1);
+    font-weight: var(--font-weight-medium);
   }
 
   dialog-header {
