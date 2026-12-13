@@ -1,0 +1,169 @@
+---
+import MetaPage from "@/components/MetaPage.astro"
+import Layout from "@/layouts/Layout.astro"
+import { getAllHighlights } from "@/lib/content"
+import { formatDate } from "@/lib/utils"
+import { Image } from "astro:assets"
+import { render } from "astro:content"
+
+const highlights = await Promise.all(
+  (await getAllHighlights()).map(async (entry) => ({
+    entry,
+    Content: (await render(entry)).Content,
+  })),
+)
+---
+
+<Layout>
+  <MetaPage slot="head" title="Highlights" />
+  <ol>
+    {highlights.map(({ entry, Content }, i) => {
+      const { date, title, images, alt = "" } = entry.data
+      return (
+        <li>
+          <details open={i === 0}>
+            <summary>
+              {title && <span>{title}</span>}
+              <time datetime={date.toISOString()}>{formatDate(date)}</time>
+            </summary>
+            <highlight-body>
+              {images.length > 0 && (
+                  <highlight-images>
+                    {images.map((image) => (
+                      <Image
+                        src={image}
+                        alt={alt}
+                        width={1200}
+                        loading={i === 0 ? "eager" : "lazy"}
+                      />
+                    ))}
+                  </highlight-images>
+                )}
+              {entry.body?.trim() && (
+                  <prose-content>
+                    <Content />
+                  </prose-content>
+                )}
+            </highlight-body>
+          </details>
+        </li>
+      )
+    })}
+  </ol>
+</Layout>
+
+<style>
+  ol {
+    --dot: 0.5rem;
+    --rail: var(--space-m);
+  }
+
+  li {
+    position: relative;
+    padding-inline-start: var(--rail);
+    padding-block-end: var(--space-m);
+
+    &::before {
+      content: "";
+      position: absolute;
+      inset-block: 0;
+      inset-inline-start: calc(var(--dot) / 2 - 1px);
+      border-inline-start: 2px solid var(--border);
+    }
+
+    &:first-child::before {
+      inset-block-start: 0.75em;
+    }
+
+    &:last-child {
+      padding-block-end: 0;
+
+      &::before {
+        block-size: 0.75em;
+      }
+    }
+
+    &:only-child::before {
+      display: none;
+    }
+  }
+
+  summary {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    column-gap: var(--space-xs);
+    font-size: var(--step-1);
+    line-height: calc(var(--leading-offset) + 1em);
+    cursor: pointer;
+
+    &::-webkit-details-marker {
+      display: none;
+    }
+
+    &::before {
+      content: "";
+      position: absolute;
+      inset-block-start: calc(0.5lh - var(--dot) / 2);
+      inset-inline-start: 0;
+      inline-size: var(--dot);
+      aspect-ratio: 1;
+      background-color: var(--muted-foreground);
+      border-radius: var(--radius-full);
+      box-shadow: 0 0 0 3px var(--background);
+    }
+
+    span {
+      font-weight: var(--font-weight-medium);
+    }
+
+    time {
+      grid-column: 1;
+      font-size: var(--step--1);
+      color: var(--muted-foreground);
+    }
+
+    &::after {
+      content: "+";
+      grid-area: 1 / 2;
+      color: var(--muted-foreground);
+    }
+
+    &:hover::before {
+      background-color: var(--foreground);
+    }
+  }
+
+  details[open] > summary {
+    &::before {
+      background-color: var(--foreground);
+    }
+
+    &::after {
+      content: "–";
+    }
+  }
+
+  highlight-body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-s);
+    margin-block-start: var(--space-xs);
+  }
+
+  highlight-images {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
+    gap: var(--space-2xs);
+
+    img {
+      inline-size: 100%;
+      block-size: auto;
+      border-radius: var(--radius-md);
+
+      &:not(:only-child) {
+        aspect-ratio: 3 / 2;
+        object-fit: cover;
+      }
+    }
+  }
+</style>

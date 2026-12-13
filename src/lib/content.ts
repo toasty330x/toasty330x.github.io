@@ -53,12 +53,18 @@ export async function getTags(): Promise<
 export const expiresAt = (date: Date, kind: keyof typeof EXPIRY) =>
   new Date(date.getTime() + EXPIRY[kind])
 
+async function getNewestFirst<C extends "status" | "highlights">(
+  collection: C,
+) {
+  const entries = (await getCollection(collection)) as CollectionEntry<C>[]
+  return entries.sort((a, b) => b.data.date.getTime() - a.data.date.getTime())
+}
+
 async function getActive<C extends "status" | "highlights">(collection: C) {
   const now = Date.now()
-  const entries = (await getCollection(collection)) as CollectionEntry<C>[]
-  return entries
-    .filter(({ data }) => expiresAt(data.date, collection).getTime() > now)
-    .sort((a, b) => b.data.date.getTime() - a.data.date.getTime())
+  return (await getNewestFirst(collection)).filter(
+    ({ data }) => expiresAt(data.date, collection).getTime() > now,
+  )
 }
 
 export async function getStatus(): Promise<
@@ -69,4 +75,10 @@ export async function getStatus(): Promise<
 
 export async function getHighlights(): Promise<CollectionEntry<"highlights">[]> {
   return getActive("highlights")
+}
+
+export async function getAllHighlights(): Promise<
+  CollectionEntry<"highlights">[]
+> {
+  return getNewestFirst("highlights")
 }

@@ -72,6 +72,7 @@ const highlights = defineCollection({
   schema: ({ image }) =>
     z.object({
       date: z.coerce.date(),
+      title: z.string().optional(),
       images: z.array(image()).default([]),
       alt: z.string().optional(),
     }),

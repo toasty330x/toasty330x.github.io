@@ -17,7 +17,7 @@ const highlights = await Promise.all(
       <h2 id="highlights-heading">Highlights</h2>
       <ul>
         {highlights.map(({ entry, Content }, i) => {
-          const { date, images, alt = "" } = entry.data
+          const { date, title, images, alt = "" } = entry.data
           const dialogId = `highlight-${i}`
           return (
             <li data-expires={expiresAt(date, "highlights").toISOString()}>
@@ -30,7 +30,7 @@ const highlights = await Promise.all(
                 {images[0] ? (
                   <Image src={images[0]} alt={alt} width={480} />
                 ) : (
-                  <tile-text>{entry.body}</tile-text>
+                  <tile-text>{title ?? entry.body}</tile-text>
                 )}
                 {images.length > 1 && (
                   <tile-count aria-hidden="true">{images.length}</tile-count>
