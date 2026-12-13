@@ -52,18 +52,6 @@ const projects = defineCollection({
     }),
 })
 
-const status = defineCollection({
-  loader: glob({
-    pattern: "**/[^_]*.md",
-    base: "./src/content/status",
-  }),
-  schema: z.object({
-    text: z.string(),
-    emoji: z.string().optional(),
-    date: z.coerce.date(),
-  }),
-})
-
 const highlights = defineCollection({
   loader: glob({
     pattern: "**/[^_]*.md",
@@ -78,4 +66,4 @@ const highlights = defineCollection({
     }),
 })
 
-export const collections = { blog, authors, projects, status, highlights }
+export const collections = { blog, authors, projects, highlights }

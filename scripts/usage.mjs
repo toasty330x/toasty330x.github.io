@@ -1,12 +1,11 @@
-import { execFileSync } from "node:child_process"
 import { readFileSync, readdirSync } from "node:fs"
 import { homedir } from "node:os"
 import { join } from "node:path"
 import { DatabaseSync } from "node:sqlite"
+import { publish } from "./publish.mjs"
 
 const CLAUDE_DIR = join(homedir(), ".claude", "projects")
 const OPENCODE_DB = join(homedir(), ".local/share/opencode/opencode.db")
-const BRANCH = "usage-tokens"
 const DAY_MS = 86_400_000
 const WINDOW_DAYS = 28
 
@@ -98,18 +97,6 @@ const usage = {
   rows: [...totals.values()].sort((a, b) => a.day.localeCompare(b.day)),
 }
 
-function git(args, input) {
-  return execFileSync("git", args, {
-    cwd: new URL("..", import.meta.url),
-    input,
-    encoding: "utf8",
-    env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never" },
-  }).trim()
-}
-
-const blob = git(["hash-object", "-w", "--stdin"], `${JSON.stringify(usage)}\n`)
-const tree = git(["mktree"], `100644 blob ${blob}\tusage.json\n`)
-const commit = git(["commit-tree", tree, "-m", "chore: publish usage"])
-git(["push", "--force", "--quiet", "origin", `${commit}:refs/heads/${BRANCH}`])
+publish("usage-tokens", "usage.json", usage)
 
 console.log(`published ${usage.rows.length} rows since ${since}`)

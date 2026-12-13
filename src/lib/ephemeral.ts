@@ -1,6 +1,5 @@
-// Client-side companion to getStatus: the static build can be
-// older than the entries it contains, so expired ones are pruned in-browser
-// and relative timestamps are kept fresh.
+// Removes [data-expires] elements once they expire and keeps time[data-ago]
+// relative timestamps fresh while the page stays open.
 
 const rtf = new Intl.RelativeTimeFormat("en", {
   numeric: "auto",

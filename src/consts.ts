@@ -26,10 +26,3 @@ export const SOCIALS: { href: string; label: string; icon: SvgComponent }[] = [
   { href: "mailto:billnguyen080306@gmail.com", label: "Email", icon: Email },
   { href: "/rss.xml", label: "RSS", icon: RSS },
 ];
-
-const HOUR = 60 * 60 * 1000;
-
-// How long ephemeral entries stay visible after their `date`
-export const EXPIRY = {
-  status: 24 * HOUR,
-} as const;

@@ -1,28 +1,36 @@
----
-import { expiresAt, getStatus } from "@/lib/content"
-import { formatDate } from "@/lib/utils"
-
-const status = await getStatus()
----
-
-{status && (
-    <user-status data-expires={expiresAt(status.data.date, "status").toISOString()}>
-      {status.data.emoji && (
-          <span aria-hidden="true">{status.data.emoji}</span>
-        )}
-      <p>{status.data.text}</p>
-      <time
-        datetime={status.data.date.toISOString()}
-        title={status.data.date.toLocaleString("en-US", { timeZone: "UTC" }) + " UTC"}
-        data-ago
-      >
-        {formatDate(status.data.date)}
-      </time>
-    </user-status>
-  )}
+<user-status hidden>
+  <span aria-hidden="true"></span>
+  <p></p>
+  <time data-ago></time>
+</user-status>
 
 <script>
-  import "@/lib/ephemeral"
+  import { loadData } from "@/lib/data"
+  import { timeAgo } from "@/lib/ephemeral"
+
+  const LIFETIME_MS = 24 * 60 * 60 * 1000
+
+  type Status = { text: string; emoji?: string; date: string }
+
+  async function showStatus(root: HTMLElement) {
+    const status = await loadData<Status>("status/status.json")
+    const posted = new Date(status.date)
+    const expires = posted.getTime() + LIFETIME_MS
+    if (expires <= Date.now()) return
+
+    root.dataset.expires = new Date(expires).toISOString()
+    root.querySelector("span")!.textContent = status.emoji ?? ""
+    root.querySelector("p")!.textContent = status.text
+
+    const time = root.querySelector("time")!
+    time.dateTime = status.date
+    time.title = posted.toLocaleString()
+    time.textContent = timeAgo(posted)
+    root.hidden = false
+  }
+
+  const root = document.querySelector<HTMLElement>("user-status")
+  if (root) showStatus(root).catch(() => {})
 </script>
 
 <style>
@@ -40,6 +48,10 @@ const status = await getStatus()
     border: 1px solid var(--border);
     border-radius: var(--radius-xl);
     border-start-start-radius: var(--radius-xs);
+
+    span:empty {
+      display: none;
+    }
 
     p {
       overflow-wrap: anywhere;

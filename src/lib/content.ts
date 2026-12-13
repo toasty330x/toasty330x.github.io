@@ -1,4 +1,4 @@
-import { EXPIRY, SITE } from "@/consts"
+import { SITE } from "@/consts"
 import { getCollection, type CollectionEntry } from "astro:content"
 import { isSubpost } from "@/lib/utils"
 
@@ -50,27 +50,11 @@ export async function getTags(): Promise<
   )
 }
 
-export const expiresAt = (date: Date, kind: keyof typeof EXPIRY) =>
-  new Date(date.getTime() + EXPIRY[kind])
-
-async function getNewestFirst<C extends "status" | "highlights">(
-  collection: C,
-) {
-  const entries = (await getCollection(collection)) as CollectionEntry<C>[]
-  return entries.sort((a, b) => b.data.date.getTime() - a.data.date.getTime())
-}
-
-export async function getStatus(): Promise<
-  CollectionEntry<"status"> | undefined
-> {
-  const now = Date.now()
-  return (await getNewestFirst("status")).find(
-    ({ data }) => expiresAt(data.date, "status").getTime() > now,
-  )
-}
-
 export async function getHighlights(): Promise<
   CollectionEntry<"highlights">[]
 > {
-  return getNewestFirst("highlights")
+  const highlights = await getCollection("highlights")
+  return highlights.sort(
+    (a, b) => b.data.date.getTime() - a.data.date.getTime(),
+  )
 }
