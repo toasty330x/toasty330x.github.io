@@ -9,6 +9,10 @@ on:
       - scripts/limits.mjs
       - .github/workflows/usage-limits.yml
   workflow_dispatch:
+    inputs:
+      usage:
+        description: Merged token usage from the collector (gzip + base64 JSON)
+        type: string
 
 permissions:
   contents: write
@@ -30,11 +34,24 @@ jobs:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
         run: node scripts/limits.mjs > "$RUNNER_TEMP/limits.json"
 
-      - name: Publish to the usage-data branch
+      - name: Unpack token usage
+        if: inputs.usage != ''
+        env:
+          USAGE: ${{ inputs.usage }}
+        run: |
+          printf %s "$USAGE" | base64 -d | gunzip > "$RUNNER_TEMP/usage.json"
+          jq -e '(.generatedAt | type == "string") and (.rows | type == "array")' "$RUNNER_TEMP/usage.json" > /dev/null
+
+      - name: Publish to the data branches
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          blob=$(git hash-object -w "$RUNNER_TEMP/limits.json")
-          tree=$(printf '100644 blob %s\tlimits.json\n' "$blob" | git mktree)
-          commit=$(git commit-tree "$tree" -m "chore: publish usage limits")
-          git push --force origin "$commit:refs/heads/usage-data"
+          publish() {
+            [ -f "$RUNNER_TEMP/$2" ] || return 0
+            blob=$(git hash-object -w "$RUNNER_TEMP/$2")
+            tree=$(printf '100644 blob %s\t%s\n' "$blob" "$2" | git mktree)
+            commit=$(git commit-tree "$tree" -m "chore: publish $2")
+            git push --force origin "$commit:refs/heads/$1"
+          }
+          publish usage-data limits.json
+          publish usage-tokens usage.json
